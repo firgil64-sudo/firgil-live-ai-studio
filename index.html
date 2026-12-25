@@ -12,21 +12,32 @@
       margin: 0; padding: 16px; text-align: center;
     }
     main { max-width: 900px; margin: auto; }
-    .panels { display: grid; gap: 16px; }
+    .panels { display: grid; gap: 14px; }
     section {
       background: #1f2937; padding: 12px;
       border-radius: 14px;
     }
-    video, img {
-      width: 100%; max-height: 420px;
-      object-fit: contain; border-radius: 10px;
-      background: black;
+    video {
+      width: 100%; max-height: 340px;
+      background: black; border-radius: 10px;
     }
+    .stage {
+      height: 320px; overflow: hidden;
+      background: #0b1220; border-radius: 10px;
+      display: grid; place-items: center;
+    }
+    #photo {
+      width: 100%; height: 100%;
+      object-fit: contain;
+      transition: transform 120ms linear;
+    }
+    [hidden] { display: none !important; }
     button, .pick {
-      display: inline-block; padding: 12px 16px;
-      margin: 6px 2px; border: 0; border-radius: 10px;
-      font-size: 16px; background: #e5e7eb;
-      color: #111827; cursor: pointer;
+      display: inline-block; padding: 12px;
+      margin: 5px 2px; border: 0;
+      border-radius: 10px; font-size: 16px;
+      background: #e5e7eb; color: #111827;
+      cursor: pointer;
     }
     input[type=file] { display: none; }
     @media (min-width: 700px) {
@@ -46,56 +57,104 @@
       <p id="status">Kamera belum aktif.</p>
     </section>
     <section>
-      <h3>Foto Referensi</h3>
-      <p id="hint">Pilih foto dari galeri.</p>
-      <img id="photo" alt="Foto referensi" hidden>
+      <h3>Karakter Referensi</h3>
+      <div class="stage">
+        <span id="hint">Pilih foto dari galeri.</span>
+        <img id="photo" alt="Foto karakter" hidden>
+      </div>
       <label class="pick">
         Pilih Foto Karakter
         <input id="file" type="file" accept="image/*">
       </label>
     </section>
   </div>
-  <p>Transformasi AI belum diaktifkan.</p>
+  <p>Mode gratis: gerakan foto mengikuti kepala.</p>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/face_detection.js"></script>
 <script>
   const video = document.getElementById("camera");
+  const photo = document.getElementById("photo");
   const status = document.getElementById("status");
   const start = document.getElementById("start");
-  let stream = null;
-  let photoUrl = null;
-
-  start.onclick = async () => {
-    if (stream) return;
-    start.disabled = true;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user" }, audio: false
-      });
-      video.srcObject = stream;
-      status.textContent = "Kamera aktif.";
-    } catch (e) {
-      status.textContent = "Kamera gagal: " + e.message;
-    } finally {
-      start.disabled = false;
-    }
-  };
-
-  document.getElementById("stop").onclick = () => {
-    if (stream) stream.getTracks().forEach(t => t.stop());
-    stream = null;
-    video.srcObject = null;
-    status.textContent = "Kamera berhenti.";
-  };
+  let stream = null, detector = null, running = false;
+  let photoUrl = null, frame = 0;
 
   document.getElementById("file").onchange = e => {
     const file = e.target.files[0];
     if (!file) return;
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = URL.createObjectURL(file);
-    const photo = document.getElementById("photo");
     photo.src = photoUrl;
     photo.hidden = false;
     document.getElementById("hint").hidden = true;
+  };
+
+  async function track() {
+    if (!running) return;
+    try {
+      if (video.readyState >= 2) {
+        await detector.send({ image: video });
+      }
+      if (running) frame = requestAnimationFrame(track);
+    } catch (e) {
+      status.textContent = "Pelacakan gagal: " + e.message;
+      stopCamera();
+    }
+  }
+
+  function stopCamera() {
+    running = false;
+    cancelAnimationFrame(frame);
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null;
+    video.srcObject = null;
+    photo.style.transform = "";
+    start.disabled = false;
+  }
+
+  start.onclick = async () => {
+    if (stream) return;
+    start.disabled = true;
+    try {
+      status.textContent = "Menyiapkan kamera dan pelacakan...";
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: 640 },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+      if (!detector) {
+        detector = new FaceDetection({
+          locateFile: f =>
+            "https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/" + f
+        });
+        detector.setOptions({
+          model: "short",
+          minDetectionConfidence: 0.5
+        });
+        detector.onResults(results => {
+          const d = results.detections[0];
+          if (!running || !d) return;
+          const b = d.boundingBox;
+          const x = Math.max(-30, Math.min(30, (b.xCenter - 0.5) * 100));
+          const y = Math.max(-25, Math.min(25, (b.yCenter - 0.5) * 100));
+          const scale = Math.max(1, Math.min(1.3, b.width * 0.5 + 0.9));
+          photo.style.transform =
+            `translate(${x}%, ${y}%) scale(${scale})`;
+        });
+      }
+      running = true;
+      status.textContent = "Kamera aktif. Gerakkan kepala.";
+      track();
+    } catch (e) {
+      stopCamera();
+      status.textContent = "Gagal: " + e.message;
+    }
+  };
+
+  document.getElementById("stop").onclick = () => {
+    stopCamera();
+    status.textContent = "Kamera berhenti.";
   };
 </script>
 </body>
