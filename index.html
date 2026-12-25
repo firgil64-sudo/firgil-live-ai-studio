@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FIRGIL LIVE AI STUDIO</title>
+  <style>
+    body { background:#111827; color:white; font-family:Arial;
+           text-align:center; padding:16px; }
+    video { width:100%; max-width:480px; border-radius:14px;
+            background:#000; }
+    button { padding:12px 18px; margin:8px; border:0;
+             border-radius:10px; font-size:16px; }
+  </style>
+</head>
+<body>
+  <h2>FIRGIL LIVE AI STUDIO</h2>
+  <video id="camera" autoplay playsinline muted></video>
+  <p>
+    <button id="start">Mulai Kamera</button>
+    <button id="stop">Berhenti</button>
+  </p>
+  <p id="status">Kamera belum aktif.</p>
+  <script>
+    let stream;
+    const video = document.getElementById("camera");
+    const status = document.getElementById("status");
+    document.getElementById("start").onclick = async () => {
+      if (stream) return;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user" }, audio: false
+        });
+        video.srcObject = stream;
+        status.textContent = "Kamera aktif.";
+      } catch (e) {
+        status.textContent = "Kamera tidak bisa dibuka: " + e.message;
+      }
+    };
+    document.getElementById("stop").onclick = () => {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      stream = null;
+      video.srcObject = null;
+      status.textContent = "Kamera berhenti.";
+    };
+  </script>
+</body>
+</html>
